@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CUSTOM_DEFAULT, DEFAULT_TARGET_CYCLES } from "@/routes/index";
+import { CUSTOM_DEFAULT, DEFAULT_TARGET_CYCLES, OPENING_SELECTION } from "@/routes/index";
 
 // The user's stated starting point for the Custom timing and the cycle target.
 describe("Custom timing defaults", () => {
@@ -10,5 +10,9 @@ describe("Custom timing defaults", () => {
 
   it("targets 18 cycles", () => {
     expect(DEFAULT_TARGET_CYCLES).toBe(18);
+  });
+
+  it("opens on the Custom pattern", () => {
+    expect(OPENING_SELECTION).toBe("Custom");
   });
 });

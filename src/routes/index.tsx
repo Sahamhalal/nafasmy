@@ -42,6 +42,8 @@ type PresetKey = keyof typeof PRESETS;
 export const CUSTOM_DEFAULT: Timing = { inhale: 4, hold1: 0, exhale: 6, hold2: 0 };
 /** Cycles a phase session runs before stopping on its own */
 export const DEFAULT_TARGET_CYCLES = 18;
+/** The timing the app opens on */
+export const OPENING_SELECTION: PresetKey | "Custom" = "Custom";
 type Reading = { bpm: number | null; hrv: number | null };
 type Session = { id: string; date: number; name: string; timing: Timing; seconds: number; cycles: number; before: Reading; after: Reading; whm?: { breaths: number; rounds: number; retention: number } };
 
@@ -75,9 +77,9 @@ export function rmssd(rr: number[]) {
 }
 
 function Index() {
-  const [t, setT] = useState<Timing>(PRESETS.Box);
+  const [t, setT] = useState<Timing>(CUSTOM_DEFAULT);
   const [customTiming, setCustomTiming] = useState<Timing>(CUSTOM_DEFAULT);
-  const [selectedTiming, setSelectedTiming] = useState<PresetKey | "Custom">("Box");
+  const [selectedTiming, setSelectedTiming] = useState<PresetKey | "Custom">(OPENING_SELECTION);
   const [running, setRunning] = useState(false);
   const [phase, setPhase] = useState(0);
   const [remain, setRemain] = useState(t.inhale);
