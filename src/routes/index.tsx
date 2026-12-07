@@ -38,6 +38,10 @@ const PRESETS = {
   Calm: { inhale: 4, hold1: 2, exhale: 6, hold2: 2 },
 } satisfies Record<string, Timing>;
 type PresetKey = keyof typeof PRESETS;
+/** Custom timing's starting values: inhale 4, no pause, exhale 6, no pause */
+export const CUSTOM_DEFAULT: Timing = { inhale: 4, hold1: 0, exhale: 6, hold2: 0 };
+/** Cycles a phase session runs before stopping on its own */
+export const DEFAULT_TARGET_CYCLES = 18;
 type Reading = { bpm: number | null; hrv: number | null };
 type Session = { id: string; date: number; name: string; timing: Timing; seconds: number; cycles: number; before: Reading; after: Reading; whm?: { breaths: number; rounds: number; retention: number } };
 
@@ -72,13 +76,13 @@ export function rmssd(rr: number[]) {
 
 function Index() {
   const [t, setT] = useState<Timing>(PRESETS.Box);
-  const [customTiming, setCustomTiming] = useState<Timing>(PRESETS.Box);
+  const [customTiming, setCustomTiming] = useState<Timing>(CUSTOM_DEFAULT);
   const [selectedTiming, setSelectedTiming] = useState<PresetKey | "Custom">("Box");
   const [running, setRunning] = useState(false);
   const [phase, setPhase] = useState(0);
   const [remain, setRemain] = useState(t.inhale);
   const [cycles, setCycles] = useState(0);
-  const [targetCycles, setTargetCycles] = useState(10);
+  const [targetCycles, setTargetCycles] = useState(DEFAULT_TARGET_CYCLES);
   const [mode, setMode] = useState<"phases" | "whm">("phases");
   const [whm, setWhm] = useState<WhmSettings>(WHM_DEFAULT);
   const [whmStep, setWhmStep] = useState<{ label: string; dur: number; remain: number; kind: WhmKind }>({ label: "", dur: 0, remain: 0, kind: "inhale" });
@@ -546,7 +550,7 @@ function Index() {
                   />
                 </label>
                 <div className="flex flex-wrap gap-2">
-                  {[5, 10, 20, UNLIMITED_CYCLES].map((n) => (
+                  {[5, 10, 18, 20, UNLIMITED_CYCLES].map((n) => (
                     <button
                       key={n}
                       onClick={() => setTargetCycles(n)}
