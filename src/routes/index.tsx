@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { coherenceFeedback, hasBreathingRhythm, type HeartSample, type CoherenceLevel } from "@/lib/coherence";
+import { cyclesReached, plannedSeconds, UNLIMITED_CYCLES } from "@/lib/session";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -73,6 +74,7 @@ function Index() {
   const [phase, setPhase] = useState(0);
   const [remain, setRemain] = useState(t.inhale);
   const [cycles, setCycles] = useState(0);
+  const [targetCycles, setTargetCycles] = useState(10);
   const [mode, setMode] = useState<"phases" | "whm">("phases");
   const [whm, setWhm] = useState<WhmSettings>(WHM_DEFAULT);
   const [whmStep, setWhmStep] = useState<{ label: string; dur: number; remain: number; kind: WhmKind }>({ label: "", dur: 0, remain: 0, kind: "inhale" });
@@ -119,13 +121,13 @@ function Index() {
           const nextPhase = PHASES[next];
           if (nextPhase && t[nextPhase.key] > 0) break;
         }
-        if (next <= phase) setCycles((c) => c + 1);
+        if (next <= phase) setCycles((c) => (cyclesReached(c, targetCycles) ? c : c + 1));
         setPhase(next);
         return t[(PHASES[next] ?? PHASES[0] ?? { key: "inhale" }).key];
       });
     }, 100);
     return () => clearInterval(id);
-  }, [running, phase, t, mode]);
+  }, [running, phase, t, mode, targetCycles]);
 
   // WHM timer: rapid power breaths, retention hold, then a recovery breath
   useEffect(() => {
@@ -170,6 +172,11 @@ function Index() {
   useEffect(() => {
     if (running && mode === "whm" && whmIdxRef.current >= buildWhmScript(whm).length) setRunning(false);
   }, [running, mode, whmStep, whm]);
+
+  // stop automatically once the set number of cycles is complete
+  useEffect(() => {
+    if (running && mode === "phases" && cyclesReached(cycles, targetCycles)) setRunning(false);
+  }, [running, mode, cycles, targetCycles]);
 
   const pushRR = (rrs: number[]) => {
     let at = Date.now();
@@ -330,6 +337,7 @@ function Index() {
   const total = PHASES.reduce((a, p) => a + t[p.key], 0);
   const matchesPreset = (k: PresetKey) => PHASES.every((p) => PRESETS[k][p.key] === t[p.key]);
   const whmDone = mode === "whm" && whmIdxRef.current >= buildWhmScript(whm).length;
+  const phasesDone = mode === "phases" && !running && cyclesReached(cycles, targetCycles);
   const whmProg = whmStep.dur ? 1 - whmStep.remain / whmStep.dur : 0;
   const whmScale =
     whmStep.kind === "inhale" ? 0.55 + 0.45 * whmProg
@@ -361,11 +369,14 @@ function Index() {
               style={{ transform: `scale(${running ? showScale : 0.6})` }}
             />
             <div className="relative text-center">
-              <div className="font-display text-3xl">{running ? showLabel : mode === "whm" && whmDone ? "Complete" : "Ready"}</div>
+              <div className="font-display text-3xl">{running ? showLabel : (mode === "whm" && whmDone) || phasesDone ? "Complete" : "Ready"}</div>
               <div className="mt-1 text-5xl font-semibold tabular-nums">{running ? Math.ceil(showRemain) : "—"}</div>
             </div>
           </div>
-          <div className="mt-6 text-sm text-muted-foreground">{mode === "whm" ? "Breaths" : "Cycles"}: {cycles}</div>
+          <div className="mt-6 text-sm text-muted-foreground">
+            {mode === "whm" ? "Breaths" : "Cycles"}: {cycles}
+            {mode === "phases" && targetCycles > UNLIMITED_CYCLES && ` / ${targetCycles}`}
+          </div>
           {coherentTiming && (
             <div className="mt-2 text-center" role="status">
               <div className="coherence-status text-sm" data-coherence={coherence}>
@@ -454,23 +465,61 @@ function Index() {
               </button>
             </div>
             {mode === "phases" ? (
-              PHASES.map((p, i) => (
-                <label key={p.key} className="mb-3 block">
+              <div>
+                {PHASES.map((p, i) => (
+                  <label key={p.key} className="mb-3 block">
+                    <div className="flex justify-between text-sm">
+                      <span>{i === 1 ? "Pause after inhale" : i === 3 ? "Pause after exhale" : p.label}</span>
+                      <span className="tabular-nums text-muted-foreground">{t[p.key]}s</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={p.key === "inhale" || p.key === "exhale" ? 1 : 0}
+                      max={12}
+                      step={0.5}
+                      value={t[p.key]}
+                      onChange={(e) => setT({ ...t, [p.key]: +e.target.value })}
+                      className="w-full"
+                    />
+                  </label>
+                ))}
+                <label className="mb-2 block">
                   <div className="flex justify-between text-sm">
-                    <span>{i === 1 ? "Pause after inhale" : i === 3 ? "Pause after exhale" : p.label}</span>
-                    <span className="tabular-nums text-muted-foreground">{t[p.key]}s</span>
+                    <span>Cycles to set</span>
+                    <span className="tabular-nums text-muted-foreground">
+                      {targetCycles === UNLIMITED_CYCLES ? "Unlimited" : targetCycles}
+                    </span>
                   </div>
                   <input
                     type="range"
-                    min={p.key === "inhale" || p.key === "exhale" ? 1 : 0}
-                    max={12}
-                    step={0.5}
-                    value={t[p.key]}
-                    onChange={(e) => setT({ ...t, [p.key]: +e.target.value })}
+                    min={0}
+                    max={40}
+                    step={1}
+                    value={targetCycles}
+                    disabled={running}
+                    onChange={(e) => setTargetCycles(+e.target.value)}
                     className="w-full"
+                    aria-label="Cycles to set"
                   />
                 </label>
-              ))
+                <div className="flex flex-wrap gap-2">
+                  {[5, 10, 20, UNLIMITED_CYCLES].map((n) => (
+                    <button
+                      key={n}
+                      onClick={() => setTargetCycles(n)}
+                      aria-pressed={targetCycles === n}
+                      className={`rounded-full border px-3 py-1 text-sm hover:bg-muted ${targetCycles === n ? "border-primary text-primary" : ""}`}
+                    >
+                      {n === UNLIMITED_CYCLES ? "Unlimited" : `${n}`}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {targetCycles === UNLIMITED_CYCLES
+                    ? "Breath until you finish the session."
+                    : `About ${fmtDur(plannedSeconds(targetCycles, total))} · stops on its own at ${targetCycles} cycles.`}
+                </p>
+              </div>
             ) : (
               <div>
                 <p className="mb-4 text-xs text-muted-foreground">
