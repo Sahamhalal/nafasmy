@@ -372,7 +372,7 @@ function Index() {
       </header>
 
       <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
-        <section className="flex flex-col items-center rounded-lg border bg-card p-8">
+        <section className="flex min-w-0 flex-col items-center rounded-lg border bg-card p-8">
           <div className="relative flex aspect-square w-80 max-w-full items-center justify-center">
             <div className="absolute inset-0 rounded-full border border-primary/20" />
             <div
@@ -413,7 +413,7 @@ function Index() {
           </div>
         </section>
 
-        <div className="flex flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-6">
           <section className="rounded-lg border bg-card p-6">
             <h2 className="mb-4 font-display text-xl">Heart</h2>
             <div className="grid grid-cols-2 gap-4">
