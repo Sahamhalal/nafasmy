@@ -2,6 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { coherenceFeedback, hasBreathingRhythm, type HeartSample, type CoherenceLevel } from "@/lib/coherence";
 import { cyclesReached, plannedSeconds, UNLIMITED_CYCLES } from "@/lib/session";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -70,6 +72,8 @@ export function rmssd(rr: number[]) {
 
 function Index() {
   const [t, setT] = useState<Timing>(PRESETS.Box);
+  const [customTiming, setCustomTiming] = useState<Timing>(PRESETS.Box);
+  const [selectedTiming, setSelectedTiming] = useState<PresetKey | "Custom">("Box");
   const [running, setRunning] = useState(false);
   const [phase, setPhase] = useState(0);
   const [remain, setRemain] = useState(t.inhale);
@@ -78,6 +82,15 @@ function Index() {
   const [mode, setMode] = useState<"phases" | "whm">("phases");
   const [whm, setWhm] = useState<WhmSettings>(WHM_DEFAULT);
   const [whmStep, setWhmStep] = useState<{ label: string; dur: number; remain: number; kind: WhmKind }>({ label: "", dur: 0, remain: 0, kind: "inhale" });
+  const applyTiming = (timing: Timing, selection: PresetKey | "Custom") => {
+    setMode("phases");
+    setSelectedTiming(selection);
+    setT(timing);
+    if (selection === "Custom") setCustomTiming(timing);
+    setPhase(0);
+    setRemain(timing.inhale);
+    setCycles(0);
+  };
   const whmIdxRef = useRef(0);
   const whmRemainRef = useRef(0);
 
@@ -305,7 +318,7 @@ function Index() {
           {
             id: String(s.at),
             date: s.at,
-            name: isWhm ? `WHM ${whm.breaths}×${whm.rounds}` : preset ?? "Custom",
+            name: isWhm ? `WHM ${whm.breaths}×${whm.rounds}` : selectedTiming === "Custom" ? "Custom" : preset ?? "Custom",
             timing: isWhm
               ? { inhale: whm.breathSeconds, hold1: whm.recoveryHold, exhale: whm.breathSeconds, hold2: whm.retention }
               : { ...t },
@@ -335,7 +348,6 @@ function Index() {
   const scale =
     cur.key === "inhale" ? 0.55 + 0.45 * prog : cur.key === "exhale" ? 1 - 0.45 * prog : cur.key === "hold1" ? 1 : 0.55;
   const total = PHASES.reduce((a, p) => a + t[p.key], 0);
-  const matchesPreset = (k: PresetKey) => PHASES.every((p) => PRESETS[k][p.key] === t[p.key]);
   const whmDone = mode === "whm" && whmIdxRef.current >= buildWhmScript(whm).length;
   const phasesDone = mode === "phases" && !running && cyclesReached(cycles, targetCycles);
   const whmProg = whmStep.dur ? 1 - whmStep.remain / whmStep.dur : 0;
@@ -361,7 +373,7 @@ function Index() {
 
       <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
         <section className="flex flex-col items-center rounded-lg border bg-card p-8">
-          <div className="relative flex h-80 w-80 items-center justify-center">
+          <div className="relative flex aspect-square w-80 max-w-full items-center justify-center">
             <div className="absolute inset-0 rounded-full border border-primary/20" />
             <div
               className="breath-orb absolute inset-0 rounded-full"
@@ -442,35 +454,64 @@ function Index() {
             <h2 className="mb-3 font-display text-xl">Timing</h2>
             <div className="mb-4 flex flex-wrap gap-2">
               {(Object.keys(PRESETS) as PresetKey[]).map((k) => (
-                <button
+                <Button
                   key={k}
-                  onClick={() => {
-                    setMode("phases");
-                    setT(PRESETS[k]);
-                    setPhase(0);
-                    setRemain(PRESETS[k].inhale);
-                  }}
-                  aria-pressed={mode === "phases" && matchesPreset(k)}
-                  className={`rounded-full border px-3 py-1 text-sm hover:bg-muted ${mode === "phases" && matchesPreset(k) ? "border-primary text-primary" : ""}`}
+                  variant="outline"
+                  size="sm"
+                  disabled={running}
+                  onClick={() => applyTiming(PRESETS[k], k)}
+                  aria-pressed={mode === "phases" && selectedTiming === k}
+                  className={`rounded-full ${mode === "phases" && selectedTiming === k ? "border-primary text-primary" : ""}`}
                 >
                   {k}
-                </button>
+                </Button>
               ))}
-              <button
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={running}
+                onClick={() => applyTiming(customTiming, "Custom")}
+                aria-pressed={mode === "phases" && selectedTiming === "Custom"}
+                className={`rounded-full ${mode === "phases" && selectedTiming === "Custom" ? "border-primary text-primary" : ""}`}
+              >
+                Custom
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={running}
                 onClick={() => setMode("whm")}
                 aria-pressed={mode === "whm"}
-                className={`rounded-full border px-3 py-1 text-sm font-semibold hover:bg-muted ${mode === "whm" ? "border-primary text-primary" : ""}`}
+                className={`rounded-full font-semibold ${mode === "whm" ? "border-primary text-primary" : ""}`}
               >
                 WHM
-              </button>
+              </Button>
             </div>
             {mode === "phases" ? (
               <div>
                 {PHASES.map((p, i) => (
-                  <label key={p.key} className="mb-3 block">
-                    <div className="flex justify-between text-sm">
-                      <span>{i === 1 ? "Pause after inhale" : i === 3 ? "Pause after exhale" : p.label}</span>
-                      <span className="tabular-nums text-muted-foreground">{t[p.key]}s</span>
+                  <div key={p.key} className="mb-3">
+                    <div className="flex items-center justify-between gap-3 text-sm">
+                      <label htmlFor={`timing-${p.key}`}>{i === 1 ? "Pause after inhale" : i === 3 ? "Pause after exhale" : p.label}</label>
+                      <div className="flex shrink-0 items-center gap-1 text-muted-foreground">
+                        <Input
+                          id={`timing-${p.key}`}
+                          type="number"
+                          min={p.key === "inhale" || p.key === "exhale" ? 1 : 0}
+                          max={12}
+                          step={0.5}
+                          value={t[p.key]}
+                          disabled={running}
+                          onChange={(e) => {
+                            const value = e.target.valueAsNumber;
+                            if (e.target.validity.valid && Number.isFinite(value)) {
+                              applyTiming({ ...t, [p.key]: value }, "Custom");
+                            }
+                          }}
+                          className="w-20 tabular-nums"
+                        />
+                        <span>s</span>
+                      </div>
                     </div>
                     <input
                       type="range"
@@ -478,10 +519,12 @@ function Index() {
                       max={12}
                       step={0.5}
                       value={t[p.key]}
-                      onChange={(e) => setT({ ...t, [p.key]: +e.target.value })}
+                      disabled={running}
+                      aria-label={`${i === 1 ? "Pause after inhale" : i === 3 ? "Pause after exhale" : p.label} slider`}
+                      onChange={(e) => applyTiming({ ...t, [p.key]: +e.target.value }, "Custom")}
                       className="w-full"
                     />
-                  </label>
+                  </div>
                 ))}
                 <label className="mb-2 block">
                   <div className="flex justify-between text-sm">
